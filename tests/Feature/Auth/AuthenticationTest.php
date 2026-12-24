@@ -37,6 +37,26 @@ test('users can not authenticate with invalid password', function () {
     $this->assertGuest();
 });
 
+test('failed logins are throttled by account, not by the spelling of the email', function () {
+    $user = User::factory()->create(['email' => 'first@example.com']);
+
+    foreach (range(1, 5) as $attempt) {
+        $this->post(route('login.store'), [
+            'email' => 'first@example.com',
+            'password' => 'wrong-password',
+        ])->assertRedirect();
+    }
+
+    // SQLite tells different spellings of an email apart, so a new address stands in for a
+    // second spelling that the production database would match to the same account.
+    $user->update(['email' => 'second@example.com']);
+
+    $this->post(route('login.store'), [
+        'email' => 'second@example.com',
+        'password' => 'wrong-password',
+    ])->assertTooManyRequests();
+});
+
 test('users with two factor enabled are redirected to two factor challenge', function () {
     $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
 
